@@ -6,6 +6,7 @@ const translate = require('./lib/engine/translate.js')
 const ocr = require('./lib/engine/ocr.js')
 const path = require('node:path')
 const cfg = require('./lib/engine/config.js')
+const { createEdgeDock } = require('./lib/window/edge-dock.js')
 
 
 let tray = null
@@ -15,9 +16,19 @@ let configWindow;
 let aboutWindow;
 let mainWindow_clone;
 let controller ;
+let dockController;
+let collapseFeatureAvailable = false;
 
 
 function createWindow () {
+  if (dockController) {
+    dockController.dispose();
+    dockController = null;
+  }
+  // When the app starts collapsed, never show the window at all. Hiding it right
+  // after creation races with the initial map under XWayland and can leave the native
+  // window visible while Electron believes it is hidden.
+  const startCollapsed = cfgobj.collapsetotop === true;
   const mainWindow = new BrowserWindow({
     //frame: false,
     width: 350,
@@ -29,72 +40,53 @@ function createWindow () {
     //x:screen.getPrimaryDisplay().workAreaSize.width-350, //right top
     //y:-100,
     //resizable:false,
+    show: !startCollapsed,
     alwaysOnTop:true,
-    // 允许窗口移出屏幕边界
     skipTaskbar: false,
-    enableLargerThanScreen: true,
-        webPreferences: {
+    webPreferences: {
       preload: path.join(__dirname, 'preload.js')
     }
   });
   console.log('screen',screen.getPrimaryDisplay().workAreaSize.width);
   mainWindow_clone = mainWindow;
-
-  // 添加窗口移动事件监听
-  mainWindow.on('moved', () => {
-    const bounds = mainWindow.getBounds();
-    const { x, y, width, height } = bounds;
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const { width: screenWidth, height: screenHeight } = primaryDisplay.workArea;
-
-    console.log(`[窗口移动] 新位置: (${x}, ${y}), 大小: ${width}x${height}`);
-
-    // 检查是否窗口从边缘外移动到了屏幕内（用户手动拖拽）
-    const wasOutside = x < -50 || x > screenWidth + 50 || y < -50 || y > screenHeight + 50;
-    const isInside = x >= 0 && x <= screenWidth - width && y >= 0 && y <= screenHeight - height;
-
-    
-    // 检查是否接近边缘
-    const nearLeft = x < 10;
-    const nearRight = x + width > screenWidth - 10;
-    const nearTop = y < 10;
-    const nearBottom = y + height > screenHeight - 10;
-
-    console.log(`[窗口移动] 边缘状态: 左=${nearLeft}, 右=${nearRight}, 上=${nearTop}, 下=${nearBottom}`);
-
-    if (nearLeft || nearRight || nearTop || nearBottom) {
-      console.log(`[窗口移动] 窗口已移动到屏幕边缘附近，侧边吸附功能已激活`);
-    }
-  });
-
-  // 添加鼠标点击事件监听
-  mainWindow.on('focus', () => {
-    console.log(`[窗口事件] 窗口获得焦点 (鼠标点击)`);
-  });
-
-  mainWindow.on('blur', () => {
-    console.log(`[窗口事件] 窗口失去焦点`);
-  });
+  mainWindow.setAlwaysOnTop(true);
 
   mainWindow.on('close', (event) => {
-    console.log(`[窗口事件] 窗口关闭事件被触发`);
+    event.preventDefault();
+    if (cfgobj.collapsetotop === true && collapseFeatureAvailable && dockController) {
+      dockController.collapseToTop();
+      return;
+    }
     mainWindow.hide();
     mainWindow.setSkipTaskbar(true);
-    event.preventDefault();
   });
 
   mainWindow.loadFile('index.html')
 
-  //判断配置表中的非关键参数，如果为空，则置初始值
+  // Initialize non-critical config values when unset.
   if (!cfgobj.autotranslate) {
     cfgobj.autotranslate=true;
   }
-  if (!cfgobj.wininto) {
-    cfgobj.wininto=false;
+
+  // Persistent collapse-to-top: once enabled in the tray menu, the window
+  // auto-collapses when the pointer leaves and expands from the top bar.
+  dockController = createEdgeDock({ mainWindow });
+  const collapseResult = dockController.setEnabled(true);
+  collapseFeatureAvailable = collapseResult.ok;
+  if (!collapseFeatureAvailable) {
+    console.error('Collapse-to-top unavailable:', collapseResult.reason);
+    // The window was created hidden because the config asked to start collapsed.
+    if (!mainWindow.isVisible()) mainWindow.show();
+  } else {
+    dockController.setAutoCollapse(startCollapsed);
+    if (startCollapsed) {
+      dockController.collapseToTop();
+    }
   }
-  //根据配置设置托盘图片路径
+
+  // Set the tray icon from the current config.
   const iconpath = cfgobj.autotranslate ? path.join(__dirname, 'lib/img/icon.png') : path.join(__dirname, 'lib/img/icongrey.png');
-  //托盘
+  // Tray.
   tray = new Tray(iconpath);
 
 
@@ -111,25 +103,48 @@ function createWindow () {
       //menuItem.checked = false;
       //cfgobj.autotranslate = !cfgobj.autotranslate;
       tray.setContextMenu(contextMenu);
-      console.log("是否自动翻译",cfgobj.autotranslate,menuItem.checked);
+      console.log('Auto-translate:', cfgobj.autotranslate, menuItem.checked);
     },  label: '自动翻译', type: 'checkbox',checked: cfgobj.autotranslate},
         {click:(menuItem)=>{
       cfgobj.notification = !cfgobj.notification;
       menuItem.checked = cfgobj.notification;
       tray.setContextMenu(contextMenu);
-      console.log("是否翻译通知",cfgobj.notification);
+      console.log('Translation notifications:', cfgobj.notification);
     },  label: '翻译通知', type: 'checkbox',checked: cfgobj.notification},
-    {click(){mainWindow.show();}, label: '显示窗口', type: 'normal' },
+    {click(){dockController.show(true);}, label: '显示窗口', type: 'normal' },
+    {click:(menuItem)=>{
+      const enable = !cfgobj.collapsetotop;
+      cfgobj.collapsetotop = enable;
+      menuItem.checked = enable;
+      cfg.cfgsave(cfgobj);
+      if (collapseFeatureAvailable && dockController) {
+        dockController.setAutoCollapse(enable);
+        if (enable) {
+          dockController.collapseToTop();
+        } else {
+          dockController.show(true);
+        }
+      }
+      tray.setContextMenu(contextMenu);
+    }, label: '收起到顶部', type: 'checkbox', checked: cfgobj.collapsetotop === true, enabled: collapseFeatureAvailable},
     {click(){mainWindow.destroy();app.quit();}, label: '退出', type: 'normal' }
   ])
   tray.setContextMenu(contextMenu);
   tray.on('click', ()=> {
-    mainWindow.isVisible() ? mainWindow.hide() : mainWindow.show();
+    if (!mainWindow.isVisible()) {
+      dockController.show(true);
+      return;
+    }
+    if (cfgobj.collapsetotop === true && collapseFeatureAvailable && dockController) {
+      dockController.collapseToTop();
+      return;
+    }
+    mainWindow.hide();
   });
   
   //mainWindow.webContents.openDevTools();
 
-  //发送引擎列表到页面
+  // Send the engine list to the renderer.
   mainWindow.webContents.on('did-finish-load', () => {  
     mainWindow.webContents.send('enginelist', cfgobj);
   });  
@@ -148,7 +163,7 @@ function createWindow () {
         result = {"origintext":text,"resulttext":"自动翻译功能未开启，开启后才能监测剪切板并翻译哦。"};
         mainWindow.webContents.send('update-text', result);
       }
-      //通知显示，可配置
+      // Optional translation notification.
       if (cfgobj.notification==true && (result.resulttext!='model-api-stream') ) {
         new Notification({
           icon:'./lib/img/icon.png',
@@ -187,7 +202,7 @@ function createSelectionWindow() {
   return selectionWindow;
 }
 
-//翻译引擎配置窗口
+// Translation engine configuration window.
 function createConfigWindow() {
   if (!configWindow || configWindow.isDestroyed()) {
     configWindow = new BrowserWindow({
@@ -215,7 +230,7 @@ function createConfigWindow() {
   }
 }
 
-//'关于'窗口
+// About window.
 function createAboutWindow() {
   if (!aboutWindow || aboutWindow.isDestroyed()) {
     aboutWindow = new BrowserWindow({
@@ -256,7 +271,7 @@ app.whenReady().then(() => {
     Menu.setApplicationMenu(null); // menu null
     createWindow()
 
-    //监控引擎变化并更新
+    // Watch engine changes and update the config.
     ipcMain.on('change-engine', async function (event, engine) {
       console.log("ipcMain.on change-engine",engine);
       cfgobj.curengine = engine;
@@ -273,14 +288,14 @@ app.whenReady().then(() => {
       cfg.cfgsave(cfgobj);
     });
 
-    //监控OCR变化并更新
+    // Watch OCR engine changes.
     ipcMain.on('change-ocr', async function (event, ocr) {
       console.log("ipcMain.on change-ocr",ocr);
       cfgobj.curocr = ocr;
       cfg.cfgsave(cfgobj);
     });
 
-    //监控模型变化并更新
+    // Watch model changes.
     ipcMain.on('change-model', async function (event, model) {
       console.log("ipcMain.on change-model",model);
       let curengine = cfgobj.curengine;
@@ -293,14 +308,14 @@ app.whenReady().then(() => {
   
     
   
-    //监控翻译按钮并反馈结果 已停用
+    // Legacy translation IPC (disabled).
     ipcMain.handle('translator', async (event,query) => {
       const engine_type = cfgobj.curengine;
       const engine = cfgobj[engine_type];
       const result = await translate.translate(query,engine_type,engine);
       return result;
     });
-    //监控翻译按钮  为了兼容大模型的流式数据返回 translator->translatorV2
+    // Manual translation; kept for streaming LLM responses (translator -> translatorV2).
     ipcMain.on('translatorV2', async (event, query) => {
       //console.log("translatorV2");
       const engine_type = cfgobj.curengine;
@@ -309,16 +324,16 @@ app.whenReady().then(() => {
       await translate.translate(query,engine_type,engine,mainWindow_clone,controller);
     });
 
-    //打开引擎配置窗口
+    // Open the engine config window.
     ipcMain.handle('open-config', async (event) => {
       createConfigWindow();
     });
-    //打开关于窗口
+    // Open the about window.
     ipcMain.on('open-about', async (event) => {
       createAboutWindow();
     });
 
-    //停止翻译
+    // Stop translation.
     ipcMain.on('abort-translate', async (event) => {
       if (controller) controller.abort();
       console.log("abort-translate");
@@ -326,7 +341,7 @@ app.whenReady().then(() => {
       mainWindow_clone.webContents.send('update-text', result);
     });
 
-    //保存配置窗口的引擎配置
+    // Save engine config from the config window.
     ipcMain.on('save-cfg', async (event,cfg_t) => {
       const curengine = cfgobj.curengine;
       for (const key in cfg_t) {
@@ -340,7 +355,7 @@ app.whenReady().then(() => {
       mainWindow_clone.webContents.send('enginelist', cfgobj);
     });
 
-    // 截图功能   处理获取屏幕源的请求
+    // Screenshot: handle screen source requests.
     ipcMain.handle('get-sources', async () => {
       const sources = await desktopCapturer.getSources({ types: ['screen'] });
       return sources.map((source) => ({
@@ -350,24 +365,30 @@ app.whenReady().then(() => {
       }));
     });
 
-    // 注册 IPC 监听器以打开选区窗口
-    ipcMain.on('open-selection-window', () => {
-      createSelectionWindow(); // 调用创建全屏选区窗口的函数
+    // Register IPC to open the selection window.
+    ipcMain.on('open-selection-window', async () => {
+      // When persistent collapse-to-top is enabled, collapse first so the window
+      // does not cover the desktop during screenshot selection.
+      if (cfgobj.collapsetotop === true && collapseFeatureAvailable && dockController) {
+        dockController.collapseToTop();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      createSelectionWindow(); // Create the full-screen selection window.
     });
 
 
     ipcMain.on('selection-complete', async (event, { x, y, width, height }) => {
         const fs = require('fs');
         const path = require('path');
-        console.log(`截图区域: (x:${x}, y:${y}, width:${width}, height:${height})`);
+        console.log(`Screenshot region: (x:${x}, y:${y}, width:${width}, height:${height})`);
         if (width <= 0 || height <= 0) {
-            console.warn('无效的截图区域');
+            console.warn('Invalid screenshot region');
             return;
         }
 
         const displays = screen.getAllDisplays();
 
-        // 查找当前点击所在的显示器
+        // Find the display containing the click.
         const display = displays.find(d =>
             x >= d.bounds.x &&
             y >= d.bounds.y &&
@@ -376,27 +397,27 @@ app.whenReady().then(() => {
         );
 
         if (!display) {
-            console.error('无法找到截图所在的屏幕');
+            console.error('Could not find the display for the screenshot region');
             return;
         }
 
-        console.log(`当前点击所在的显示器为：${display.id}`);
-        console.log(`显示器 bounds:`, display.bounds);
+        console.log(`Selected display: ${display.id}`);
+        console.log('Display bounds:', display.bounds);
 
         const sources = await desktopCapturer.getSources({ types: ['screen'],thumbnailSize:{ width: display.bounds.width, height: display.bounds.height } });
 
-        // 尝试匹配显示器源
+        // Try to match a desktop source.
         const selectedSource = sources[0];
 
         if (!selectedSource) {
-            console.error('未找到匹配的显示器源，请检查 source.name 是否符合格式或尝试其他显示器');
+            console.error('No matching display source found; check source.name or try another display');
             return;
         }
 
-        // 获取完整屏幕截图的图像数据
+        // Full screenshot image data.
         const screenImage = selectedSource.thumbnail;
 
-        // 裁剪指定区域
+        // Crop the selected region.
         const croppedImage = screenImage.crop({
             x,
             y,
@@ -404,21 +425,21 @@ app.whenReady().then(() => {
             height
         });
 
-        // 保存路径改为项目目录下的 ./tmp/
+        // Store screenshots under ./tmp/.
         const tmpDir = path.join(__dirname, 'tmp');
         if (!fs.existsSync(tmpDir)) {
             fs.mkdirSync(tmpDir);
         }
 
         //const tmpPath64 = path.join(tmpDir, `screenshot-${Date.now()}.txt`);
-        //将croppedImage保存为base64
+        // Save croppedImage as base64.
         //console.log(tmpPath64);
         //fs.writeFileSync(tmpPath64, croppedImage.toDataURL());
         let curocr = cfgobj.curocr;
         console.log('curocr',curocr);
         try{
           ocrtext = await ocr.ocr(croppedImage.toDataURL(),curocr,cfgobj[curocr],mainWindow_clone);
-          //将ocrtext拷贝到剪贴板，触发翻译动作
+          // Copy OCR text to the clipboard to trigger translation.
           clipboard.writeText(ocrtext);
         }catch(e){
           dialog.showErrorBox('OCR抛出错误', e.message);
@@ -432,6 +453,13 @@ app.whenReady().then(() => {
   }
 
 })
+
+app.on('before-quit', function () {
+  if (dockController) {
+    dockController.dispose();
+    dockController = null;
+  }
+});
 
 app.on('window-all-closed', function () {
   if (process.platform !== 'darwin') {

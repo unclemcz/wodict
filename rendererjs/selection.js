@@ -1,12 +1,12 @@
 let startX, startY, endX, endY;
 let isSelecting = false;
 
-// 获取 DOM 元素
+// DOM elements.
 const overlay = document.getElementById('selectionOverlay');
 const rect = document.getElementById('selectionRect');
 
 if (!overlay || !rect) {
-    console.error('DOM 元素 #selectionOverlay 或 #selectionRect 不存在，请检查 HTML 结构。');
+    console.error('Missing #selectionOverlay or #selectionRect; check the HTML structure.');
     throw new Error('Missing required DOM elements.');
 }
 
@@ -35,16 +35,16 @@ function onMouseUp(e) {
     const width = Math.abs(endX - startX);
     const height = Math.abs(endY - startY);
 
-    // 获取窗口在屏幕上的位置
+    // Get the window position on screen.
     const windowPosition = {
-        x: window.screenX, // 窗口左上角在屏幕上的 X 坐标
-        y: window.screenY  // 窗口左上角在屏幕上的 Y 坐标
+        x: window.screenX, // Window top-left X in screen coordinates.
+        y: window.screenY  // Window top-left Y in screen coordinates.
     };
-    // 计算屏幕坐标
+    // Calculate screen coordinates.
     const screenX = windowPosition.x + Math.min(startX, endX);
     const screenY = windowPosition.y + Math.min(startY, endY);
 
-    // 通过预加载脚本发送信息给主进程
+    // Send the result to the main process through the preload script.
     window.api.send('selection-complete', {
         x: screenX,
         y: screenY,
@@ -52,24 +52,24 @@ function onMouseUp(e) {
         height,
     });
 
-    // 关闭窗口
+    // Close the window.
     setTimeout(() => {
         window.close();
     }, 100);
 }
 
 
-// 处理 ESC 键退出截图
+// Handle Escape to cancel screen selection.
 function onKeyUp(e) {
-    console.log('按键释放:', e.key); // 打印所有按键
-    if (e.key === 'Escape' || e.key === 'Esc') { // 兼容不同浏览器对 ESC 的定义
+    console.log('Key released:', e.key); // Log every key.
+    if (e.key === 'Escape' || e.key === 'Esc') { // Handle browser differences.
         isSelecting = false;
 
         window.removeEventListener('mousemove', onMouseMove);
         window.removeEventListener('mouseup', onMouseUp);
-        window.removeEventListener('keyup', onKeyUp); // 移除自身
+        window.removeEventListener('keyup', onKeyUp); // Remove this listener.
 
-        // 关闭窗口
+        // Close the window.
         setTimeout(() => {
             window.close();
         }, 100);
@@ -79,7 +79,7 @@ function onKeyUp(e) {
 
 document.addEventListener('DOMContentLoaded', () => {
     window.addEventListener('keyup', onKeyUp);
-    console.log('ESC 监听器已绑定（窗口加载时）');
+    console.log('Escape listener bound on window load');
 });
 
 
@@ -96,9 +96,9 @@ overlay.addEventListener('mousedown', (e) => {
     rect.style.display = 'block';
     updateSelection();
 
-    // 绑定到 window 上以防止拖出窗口外时事件丢失
+    // Bind to window so events are not lost when dragging outside.
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
     //window.addEventListener('keyup', onKeyUp);
-    //console.log('ESC 监听器已绑定'); // 确认是否执行到这里
+    //console.log('Escape listener bound'); // Confirm execution reaches here.
 });

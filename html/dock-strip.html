@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>wodict collapse bar</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    /* Left/right/bottom edges: keep the original translucent hint strip. */
+    body::after {
+      content: "";
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(120, 120, 120, 0.3);
+      border-radius: 3px;
+    }
+
+    html[data-edge="left"] body::after,
+    html[data-edge="right"] body::after,
+    html[data-edge="bottom"] body::after {
+      display: block;
+    }
+
+    /* Top collapse bar: a collapsed title bar similar to QQ. */
+    #collapse-bar {
+      display: none;
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      padding: 0 12px;
+      align-items: center;
+      gap: 8px;
+      background: rgba(28, 30, 34, 0.94);
+      color: #f2f3f5;
+      border-radius: 0 0 8px 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans CJK SC", sans-serif;
+      font-size: 12px;
+      line-height: 1;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    html[data-edge="top"] #collapse-bar {
+      display: flex;
+    }
+
+    html[data-edge="top"] body::after {
+      display: none;
+    }
+
+    #collapse-bar:hover {
+      background: rgba(40, 43, 48, 0.96);
+    }
+
+    #app-icon {
+      width: 16px;
+      height: 16px;
+      object-fit: contain;
+      flex: none;
+    }
+
+    #title {
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+
+    #hint {
+      margin-left: auto;
+      color: rgba(255, 255, 255, 0.55);
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    #arrow {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      color: rgba(255, 255, 255, 0.72);
+    }
+  </style>
+</head>
+<body>
+  <div id="collapse-bar" role="button" aria-label="展开 wodict" title="展开 wodict">
+    <img id="app-icon" src="../lib/img/icon.png" alt="">
+    <span id="title">wodict</span>
+    <span id="hint">点击展开</span>
+    <svg id="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  </div>
+</body>
+</html>

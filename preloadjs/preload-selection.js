@@ -2,10 +2,10 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-// 定义允许的 IPC 通道白名单
+// IPC channel allowlist.
 const allowedChannels = {
     send: ['selection-complete'],
-    receive: ['selection-cancel'] // 预留给可能的取消功能
+    receive: ['selection-cancel'] // Reserved for a possible cancel flow.
 };
 
 contextBridge.exposeInMainWorld('api', {

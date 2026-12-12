@@ -1,4 +1,4 @@
-//填充版本信息
+// Populate version info.
 const appversion = document.getElementById('app-version');
 window.electronAPI.onVersion((value) => {
   appversion.innerText = value;

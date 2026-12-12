@@ -18,7 +18,7 @@ const engine = {
 // })();
 
 
-//输出当前时间
+// Print the current time.
 console.log(new Date().toString());
 
 axios.post('http://localhost:11434/api/generate',
@@ -27,7 +27,7 @@ axios.post('http://localhost:11434/api/generate',
     stream:false})
     .then(res=>{
         console.log(res.data);
-        //输出当前时间
+        // Print the current time.
         console.log(new Date().toString());
     }).catch(err=>{
         console.log(err);

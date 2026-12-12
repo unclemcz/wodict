@@ -2,9 +2,11 @@
 
 /* Add styles here to customize the appearance of your app */
 
-body {
-    -webkit-app-region: drag;
-}
+/*
+ * 不要把整个内容区设为 -webkit-app-region: drag。
+ * 拖拽区域会吞掉指针事件，导致“收起到顶部”的鼠标进出判断不可靠。
+ * 主窗口仍可通过原生标题栏拖动。
+ */
 /* 
 button {
     -webkit-app-region: no-drag;

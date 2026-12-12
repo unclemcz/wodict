@@ -1,6 +1,6 @@
 
 
-//填充配置列表
+// Populate the config list.
 
 const baiduid = document.getElementById('baidu-id');
 const baidukey = document.getElementById('baidu-key');
@@ -99,7 +99,7 @@ window.electronAPI.onEngineList((value) => {
   }
 })
 
-//保存翻译引擎配置
+// Save engine config.
 const btnsavecfg = document.getElementById('btnsavecfg')
 btnsavecfg.addEventListener('click', async () => {
   let cfg = {};

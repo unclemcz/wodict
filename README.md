@@ -6,12 +6,14 @@ wodict是一个基于electron开发的网络环境下泛用型翻译（词典）
 
 
 ## 最新版本已在以下系统测试
-- Ubuntu25.10 x86
+- Ubuntu2604 x86
 
 
 ## 效果
 ### 主面板
 ![wodict](./readme/screenshot1.gif)
+### 折叠效果
+![wodict](./readme/screenshot3.png)
 ### 大模型
 ![wodict](./readme/ollama.gif)
 ### 翻译通知
@@ -19,7 +21,8 @@ wodict是一个基于electron开发的网络环境下泛用型翻译（词典）
 ### 百度OCR
 ![wodict](./readme/baiduocr.gif)
 ### wxocr
-![wodict](./readme/wxocr.gif)
+![wodict](./readme/wxocr2.gif)
+
 ### glm-ocr
 ![wodict](./readme/glmocr.gif)
 
